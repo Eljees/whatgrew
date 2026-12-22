@@ -39,6 +39,9 @@ namespace {
 
 struct Place { const char* part; const char* en; const char* tr; };
 
+constexpr const char* pnpmEn = "Shared pnpm packages. Run \"pnpm store path\" in your project. If it points here, \"pnpm store prune\" removes unused packages.";
+constexpr const char* pnpmTr = "Paylaşılan pnpm paketleri. Projende \"pnpm store path\" komutunu çalıştır. Sonuç burayı gösteriyorsa \"pnpm store prune\" kullanılmayan paketleri siler.";
+
 // The first match wins. A part that ends with / also fits the folder itself.
 const Place kPlaces[] = {
     {"/hiberfil.sys/", "Memory saved for hibernate. \"powercfg /h off\" as administrator removes it, and hibernate and fast startup with it.", "Hazırda bekletme için saklanan bellek. Yönetici olarak \"powercfg /h off\" onu kaldırır; hazırda bekletme ve hızlı başlatma da kapanır."},
@@ -62,6 +65,10 @@ const Place kPlaces[] = {
     {"/var/log/", "Log files. Look at the end of the biggest one: something probably reports the same error again and again.", "Günlük dosyaları. En büyüğünün sonuna bak: büyük olasılıkla bir şey aynı hatayı sürekli yazıyor."},
     {"/var/cache/apt/", "Downloaded packages. \"sudo apt clean\" removes them.", "İndirilen paketler. \"sudo apt clean\" siler."},
     {"/var/lib/flatpak/", "Flatpak programs. \"flatpak uninstall --unused\" removes what no program needs.", "Flatpak programları. \"flatpak uninstall --unused\" gerekmeyenleri siler."},
+    {"/appdata/local/pnpm/store/", pnpmEn, pnpmTr},
+    {"/library/pnpm/store/", pnpmEn, pnpmTr},
+    {"/.local/share/pnpm/store/", pnpmEn, pnpmTr},
+    {"/.pnpm-store/", pnpmEn, pnpmTr},
     {"/node_modules/", "Packages of a project. You can delete them, \"npm install\" brings them back.", "Bir projenin paketleri. Silebilirsin, \"npm install\" geri getirir."},
     {"/npm-cache/", "Downloads of npm. \"npm cache clean --force\" removes them.", "npm'in indirdikleri. \"npm cache clean --force\" siler."},
     {"/.npm/", "Downloads of npm. \"npm cache clean --force\" removes them.", "npm'in indirdikleri. \"npm cache clean --force\" siler."},

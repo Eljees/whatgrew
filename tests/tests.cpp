@@ -169,6 +169,17 @@ int main() {
     same(true, hint("C:\\Windows\\WinSxS\\Backup").find("DISM") != std::string::npos, "hint for a folder");
     same(true, hint("/var/log/journal").find("journalctl") != std::string::npos, "the closer hint wins");
     same(std::string(), hint("/home/me/windows/photos"), "no hint");
+    const std::string pnpm = hint("/home/me/.local/share/pnpm/store");
+    same(true, pnpm.find("pnpm store path") != std::string::npos, "find the active pnpm store first");
+    same(true, pnpm.find("pnpm store prune") != std::string::npos, "pnpm uses its own cleanup command");
+    same(pnpm, hint("C:\\Users\\me\\AppData\\Local\\PNPM\\store\\v10"), "Windows pnpm store");
+    same(pnpm, hint("/Users/me/Library/pnpm/store/v10"), "macOS pnpm store");
+    same(pnpm, hint("/work/node_modules/.pnpm-store/v10"), "local store takes priority over node_modules");
+    same(std::string(), hint("/work/.pnpm-store-backup/v10"), "a similar folder is not a pnpm store");
+    turkish = true;
+    const std::string pnpm_tr = hint("/home/me/.local/share/pnpm/store");
+    same(true, pnpm_tr != pnpm && pnpm_tr.find("pnpm store prune") != std::string::npos, "Turkish pnpm advice");
+    turkish = false;
 
 #ifdef _WIN32
     fs::remove_all(fs::path(L"\\\\?\\" + base.native()), error);

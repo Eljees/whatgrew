@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -A x64
+      - run: cmake --build build --config Release --parallel
+      - run: build\Release\tests.exe
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: build/Release/whatgrew.exe}
+      - name: A big folder, twice
+        timeout-minutes: 5
+        run: |
+          build\Release\whatgrew.exe --en --min 100M C:\Windows
+          fsutil file createnew C:\Windows\Temp\big.bin 700000000
+          build\Release\whatgrew.exe --en --min 100M C:\Windows | Tee-Object -Variable said
+          if (-not ($said -match 'Temp\\big.bin  \(new\)')) { exit 1 }
+          build\Release\whatgrew.exe --en --days 1 --min 100M --no-save C:\Windows
+
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [static, address, thread]
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.kind == 'static'
+        run: cmake -B build -DWHATGREW_STATIC=ON
+      - if: matrix.kind != 'static'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.kind }}${{ matrix.kind == 'address' && ',undefined' || '' }} -fno-sanitize-recover=all"
+      - run: cmake --build build --parallel
+      - run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: build/tests
+      - name: Two runs with something new between them
+        run: |
+          build/whatgrew --min 100M /usr
+          sudo fallocate -l 300M /usr/share/big.bin
+          build/whatgrew --min 100M /usr | tee said.txt
+          grep -F '+300 MB  /usr/share/big.bin  (new)' said.txt
+          build/whatgrew --days 1 --min 100M --no-save /usr
+          ! build/whatgrew /does/not/exist
+      - if: matrix.kind == 'static'
+        run: mv build/whatgrew whatgrew-linux && file whatgrew-linux
+      - if: matrix.kind == 'static'
+        uses: actions/upload-artifact@v4
+        with: {name: linux, path: whatgrew-linux}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - run: cd dist && sha256sum -- * > SHA256SUMS && gh release create "$GITHUB_REF_NAME" ./* --title "$GITHUB_REF_NAME" --notes "One file, no installation. See the README."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

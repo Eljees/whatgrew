@@ -1,6 +1,7 @@
 #include "whatgrew.h"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 
 namespace whatgrew {
@@ -120,6 +121,31 @@ Changes recent(const Snapshot& now, int64_t min) {
     out.total = now.top.recent;
     finish(out, walk.recent(now.top, now.root, true));
     return out;
+}
+
+std::optional<Change> largest_folder_growth(const Snapshot& before, const Snapshot& now) {
+    if (before.top.unreadable || now.top.unreadable) return std::nullopt;
+    std::map<std::string, const Node*> old_folders;
+    for (const auto& child : before.top.children) {
+        if (!child->file) old_folders.emplace(child->name, child.get());
+    }
+
+    std::optional<Change> best;
+    for (const auto& child : now.top.children) {
+        if (child->file || child->unreadable) continue;
+        const auto old = old_folders.find(child->name);
+        const Node* previous = old == old_folders.end() ? nullptr : old->second;
+        const std::string path = join(now.root, child->name);
+        // Reuse the normal comparison's coverage rules without collecting its individual rows.
+        Changes ignored;
+        Walk walk(ignored, std::numeric_limits<int64_t>::max());
+        walk.compare(previous, child.get(), path, false);
+        const int64_t growth = child->total - (previous ? previous->total : 0) - walk.hidden();
+        if (growth > 0 && (!best || growth > best->bytes || (growth == best->bytes && path < best->path))) {
+            best = Change{path, growth};
+        }
+    }
+    return best;
 }
 
 } // namespace whatgrew

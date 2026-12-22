@@ -21,6 +21,7 @@ const char* kHelp = R"(whatgrew: tells what fills your disk
 
   whatgrew [FOLDER]            what grew since the last time, and remember today
   whatgrew [FOLDER] --days 7   what is new or changed in the last 7 days
+  whatgrew [FOLDER] --history  show saved totals and biggest-growing subfolder
 
   --since DAYS   compare with the state of at least that many days ago
   --min SIZE     smallest growth worth a line, 50M at first
@@ -66,6 +67,37 @@ std::string date(int64_t time) {
     return out;
 }
 
+std::string one_line(const std::string& path) {
+    std::string out;
+    for (char c : path) {
+        if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else out += c;
+    }
+    return out;
+}
+
+void print_history(const fs::path& folder) {
+    const std::string root = utf8(fs::weakly_canonical(fs::absolute(folder)));
+    std::optional<Snapshot> before;
+    for (const auto& file : snapshots(store(), root)) {
+        try {
+            Snapshot current = load(file);
+            std::cout << date(current.time) << "  " << size(current.top.total);
+            if (before) {
+                const auto best = largest_folder_growth(*before, current);
+                if (best) std::cout << "  +" << size(best->bytes) << "  " << one_line(best->path);
+                else std::cout << text("  No subfolder grew", "  Hiçbir alt klasör büyümedi");
+            }
+            std::cout << "\n";
+            before = std::move(current);
+        } catch (const std::runtime_error& error) {
+            std::cerr << "whatgrew: " << error.what() << "\n";
+        }
+    }
+    if (!before) std::cout << text("No saved snapshots.", "Kayıtlı durum yok.") << "\n";
+}
+
 void print(const Changes& changes, bool sign) {
     bool smaller = false;
     size_t shown = 0;
@@ -91,17 +123,19 @@ void print(const Changes& changes, bool sign) {
 int run(const std::vector<fs::path>& args) {
     fs::path folder;
     int64_t min = 50LL << 20, days = 0, since = 0;
-    bool remember = true;
+    bool remember = true, history = false, custom_min = false;
     for (size_t i = 0; i < args.size(); i++) {
         const std::string arg = utf8(args[i]);
         if (arg == "--en" || arg == "--tr") { turkish = arg == "--tr"; continue; }
         if (arg == "--no-save") { remember = false; continue; }
+        if (arg == "--history") { history = true; continue; }
         if (arg == "--version") { std::cout << "whatgrew 0.1.0\n"; return 0; }
         if (arg == "--help" || arg == "-h") { std::cout << kHelp << utf8(store()) << "\n"; return 0; }
         if (arg == "--min" || arg == "--days" || arg == "--since") {
             const auto value = i + 1 < args.size() ? parse_size(utf8(args[++i])) : std::nullopt;
             if (!value || *value < 1 || (arg != "--min" && *value > 36500)) { std::cerr << "whatgrew: " << arg << text(" needs a number", " bir sayı ister") << "\n"; return 2; }
             (arg == "--min" ? min : arg == "--days" ? days : since) = *value;
+            custom_min |= arg == "--min";
             continue;
         }
         if (arg.rfind("--", 0) == 0 || !folder.empty()) { std::cerr << "whatgrew: " << text("what is ", "bu ne: ") << arg << "? --help\n"; return 2; }
@@ -113,6 +147,14 @@ int run(const std::vector<fs::path>& args) {
 #else
     if (folder.empty()) folder = environment("HOME");
 #endif
+    if (history) {
+        if (days || since || custom_min) {
+            std::cerr << "whatgrew: " << text("--history cannot be combined with --days, --since or --min", "--history; --days, --since veya --min ile birlikte kullanılamaz") << "\n";
+            return 2;
+        }
+        print_history(folder);
+        return 0;
+    }
     std::cerr << text("Reading ", "Okunuyor: ") << utf8(folder) << " ..." << std::endl;
     const auto started = std::chrono::steady_clock::now();
     const Snapshot now = scan(folder, days ? static_cast<int64_t>(std::time(nullptr)) - days * 86400 : 0);

@@ -59,6 +59,8 @@ struct Changes {
 };
 Changes compare(const Snapshot& before, const Snapshot& now, int64_t min);
 Changes recent(const Snapshot& now, int64_t min);
+/// Largest positive net change of an immediate subfolder, excluding unreadable data.
+std::optional<Change> largest_folder_growth(const Snapshot& before, const Snapshot& now);
 
 // words.cpp
 extern bool turkish;

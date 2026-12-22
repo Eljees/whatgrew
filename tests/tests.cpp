@@ -87,6 +87,10 @@ int main() {
     same(changes.total, sum, "every byte is told once");
     same(second.top.total - first.top.total, changes.total, "total");
     same("-60 game gone", lines(compare(second, loaded, 10 * MB), top).substr(lines(compare(second, loaded, 10 * MB), top).find("-60"), 13), "the other way round");
+    const auto biggest = largest_folder_growth(loaded, second);
+    same(utf8(root / "game"), biggest ? biggest->path : "", "history picks the largest-growing immediate folder");
+    same(60 * MB, biggest ? biggest->bytes : -1, "history shows its net growth");
+    same(false, largest_folder_growth(loaded, first).has_value(), "history has no winner if nothing changes");
 
     // what is new, without an older state
     const Snapshot dated = scan(root, second.time - 3600);
@@ -128,8 +132,36 @@ int main() {
         same(std::string(), lines(half, top), "a folder that cannot be read is not gone");
         same(1, half.skipped, "but it is mentioned");
         same(int64_t(0), half.total, "and it is not in the sum");
+        same(false, largest_folder_growth(blind, before).has_value(), "restored visibility is not growth");
     }
 #endif
+
+    // History ranks folders by net (not individual file) growth and ignores root-level files.
+    Snapshot old_history, new_history;
+    old_history.root = new_history.root = top;
+    const auto child = [](Node& parent, const std::string& name, int64_t own, bool file = false, bool unreadable = false) -> Node& {
+        parent.children.push_back(std::make_unique<Node>());
+        auto& node = *parent.children.back();
+        node.name = name;
+        node.own = own;
+        node.file = file;
+        node.unreadable = unreadable;
+        return node;
+    };
+    Node& old_docs = child(old_history.top, "docs", 0);
+    child(old_docs, "old-file", 50 * MB, true);
+    child(old_docs, "formerly-hidden", 0, false, true);
+    Node& new_docs = child(new_history.top, "docs", 0);
+    child(new_docs, "new-file", 55 * MB, true);
+    child(new_docs, "formerly-hidden", 80 * MB);
+    child(new_history.top, "cache", 10 * MB);
+    child(new_history.top, "backup", 10 * MB);
+    child(new_history.top, "root-file", 200 * MB, true);
+    add_up(old_history.top);
+    add_up(new_history.top);
+    const auto ranked = largest_folder_growth(old_history, new_history);
+    same(utf8(root / "backup"), ranked ? ranked->path : "", "history ignores unreadable data and breaks ties by path");
+    same(10 * MB, ranked ? ranked->bytes : -1, "history excludes the largest individual file");
 
     // very long paths
     fs::path deep = root;

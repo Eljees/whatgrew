@@ -30,7 +30,12 @@ whatgrew D:\                another disk or folder
 whatgrew --since 7          compare with the state of a week ago
 whatgrew --min 10M          smaller things too, 50M is normal
 whatgrew --days 7           what is new this week, works the first time too
+whatgrew --history          list saved sizes, oldest first, without a new scan
 ```
+
+History prints one line per readable snapshot: its local timestamp, total size, and
+the immediate subfolder with the largest net growth since the previous readable snapshot.
+It does not save or remove snapshots, and cannot be combined with `--days`, `--since` or `--min`.
 
 The first time there is nothing to compare with yet. `--days` helps until then: it looks at the dates of the files.
 
